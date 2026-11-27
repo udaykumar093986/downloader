@@ -45,6 +45,25 @@ The web interface will automatically open in your browser at:
    **http://<YOUR-PC-IP>:8000** (e.g. `http://192.168.0.3:8000`)
 4. Any video downloaded on your phone saves directly to your phone's storage.
 
+### 4. Secure Browser (VPN-style private browsing)
+Click **Secure Browser** in the top bar (or open `/browser`). Every page, image, script, API call, form post and WebSocket is fetched by the server, so websites see the server's IP address instead of yours.
+
+- **IP hidden**: sites only see the server (or chosen exit) address. The top bar shows the IP and location sites will see.
+- **WebRTC leak block**: WebRTC is disabled inside proxied pages.
+- **Sandboxed**: pages run in an isolated origin with their own cookie jar. **New identity** clears it.
+- **Download from page**: the download button sends the current page's URL to the downloader.
+
+**Extra exit locations (optional):** by default traffic exits from the server's own location (Render free tier: Oregon, US). To offer more countries, set the `VPN_EXITS` environment variable on Render to a JSON list of upstream HTTP/SOCKS5 proxies you own or rent:
+
+```json
+[{"id":"de","label":"Germany","proxy":"socks5://user:pass@de.example.net:1080"},
+ {"id":"in","label":"India","proxy":"http://user:pass@in.example.net:3128"}]
+```
+
+Proxy credentials stay on the server and are never sent to the browser. Use `VPN_DIRECT_LABEL` to rename the default "Server location" entry.
+
+> This is a web proxy, not a system-wide VPN: only pages opened inside the Secure Browser are protected. Sites with heavy anti-bot checks, Google sign-in, or DRM video may not work.
+
 ---
 
 ---
@@ -88,9 +107,12 @@ downloader/
 │   ├── main.py          # FastAPI web server, REST API, SSE stream
 │   ├── downloader.py    # yt-dlp extraction & download engine
 │   ├── models.py        # Pydantic schemas
+│   ├── vpn_browser.py   # Secure Browser proxy engine (rewriting, sessions, SSRF guard)
 │   └── static/          # Web UI assets
 │       ├── index.html   # Main dashboard
 │       ├── app.js       # Dynamic frontend logic & SSE stream client
+│       ├── browser.html # Secure Browser UI (+ browser.js)
+│       ├── vpn-shim.js  # Script injected into proxied pages
 │       └── style.css    # Custom styles & glassmorphic accents
 ├── downloads/           # Saved media files directory
 ├── requirements.txt     # Python dependencies
@@ -110,3 +132,6 @@ downloader/
 - `GET /api/history` - List all downloaded files
 - `DELETE /api/history/{filename}` - Delete a file from disk
 - `POST /api/open-folder` - Open the downloads directory in Windows File Explorer
+- `GET /browser` - Secure Browser UI
+- `GET /vpn/api/exits` / `POST /vpn/api/session` / `GET /vpn/api/ip` - Secure Browser exits, sessions and visible-IP lookup
+- `ANY /vpn/s/{session}/{url}` - Proxied page/resource; `WS /vpn/ws/{session}/{url}` - proxied WebSocket

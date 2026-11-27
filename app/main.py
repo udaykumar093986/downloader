@@ -11,7 +11,9 @@ from contextlib import asynccontextmanager
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
-from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Request
+from fastapi.exception_handlers import http_exception_handler
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse, JSONResponse, Response, HTMLResponse
@@ -29,6 +31,7 @@ from app.downloader import (
     cleanup_old_downloads,
     verify_files_status,
 )
+from app import vpn_browser
 
 logger = logging.getLogger("downloader")
 BASE_DIR = Path(__file__).resolve().parent
@@ -67,6 +70,7 @@ async def lifespan(app: FastAPI):
             try:
                 await asyncio.sleep(300)
                 cleanup_old_downloads(max_age_seconds=1800)
+                await vpn_browser.cleanup_sessions()
             except asyncio.CancelledError:
                 break
             except Exception as e:
@@ -92,6 +96,21 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Secure Browser (VPN-style proxied browsing): /browser UI and /vpn/* proxy routes
+app.include_router(vpn_browser.router)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def handle_http_exception(request: Request, exc: StarletteHTTPException):
+    # Root-relative URLs that escaped the Secure Browser's rewriter land here as 404s;
+    # bounce them back into the proxied site they came from.
+    if exc.status_code == 404:
+        redirect = await vpn_browser.redirect_escaped_request(request)
+        if redirect is not None:
+            return redirect
+    return await http_exception_handler(request, exc)
+
 
 # Dedicated thread pool for heavy downloads and metadata extractions
 executor = ThreadPoolExecutor(max_workers=5)
