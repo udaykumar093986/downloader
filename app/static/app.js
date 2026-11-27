@@ -967,13 +967,4 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Initial history load
   loadHistory();
-
-  // Links handed over from the Secure Browser ("Download media from this page")
-  const sharedUrl = new URLSearchParams(window.location.search).get('url');
-  if (sharedUrl) {
-    history.replaceState(null, '', '/');
-    urlInput.value = sharedUrl;
-    const locked = localStorage.getItem('omni_passcode') && sessionStorage.getItem('omni_unlocked') !== 'true';
-    if (!locked && urlForm.requestSubmit) urlForm.requestSubmit();
-  }
 });
