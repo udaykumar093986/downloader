@@ -235,12 +235,14 @@ def unproxify(url: str) -> Optional[str]:
 # HTML / CSS rewriting
 # ---------------------------------------------------------------------------
 
-_URL_ATTRS = r"href|src|action|formaction|poster|data-src|data-href|background|longdesc|cite|manifest|icon"
+_URL_ATTRS = r"href|src|action|formaction|poster|data-src|data-href|background|longdesc|cite|manifest"
 _ATTR_QUOTED = re.compile(rf"(\s(?:{_URL_ATTRS})\s*=\s*)([\"'])(.*?)\2", re.I | re.S)
 _ATTR_UNQUOTED = re.compile(rf"(\s(?:{_URL_ATTRS})\s*=\s*)([^\s>\"'\\`][^\s>\"'\\`]*)", re.I)
 _SRCSET = re.compile(r"(\s(?:srcset|imagesrcset|data-srcset)\s*=\s*)([\"'])(.*?)\2", re.I | re.S)
 _STYLE_ATTR = re.compile(r"(\sstyle\s*=\s*)([\"'])(.*?)\2", re.I | re.S)
 _STYLE_BLOCK = re.compile(r"(<style\b[^>]*>)(.*?)(</style>)", re.I | re.S)
+# Splits a document into markup and inline-script bodies; capture groups keep the pieces.
+_SCRIPT_SPLIT = re.compile(r"(<script\b[^>]*>)(.*?)(</script\s*>)", re.I | re.S)
 _INTEGRITY = re.compile(r"\s(?:integrity|nonce)\s*=\s*([\"']).*?\1", re.I | re.S)
 _META_CSP = re.compile(r"<meta[^>]+http-equiv\s*=\s*[\"']?content-security-policy[^>]*>", re.I)
 _META_REFRESH = re.compile(
@@ -284,19 +286,31 @@ def rewrite_html(doc: str, token: str, page_url: str) -> str:
         new = proxify(token, html.unescape(m.group(2)), base)
         return f'{m.group(1)}"{html.escape(new, quote=True)}"'
 
-    doc = _META_CSP.sub("", doc)
-    doc = _INTEGRITY.sub("", doc)
-    doc = _STYLE_BLOCK.sub(lambda m: m.group(1) + rewrite_css(m.group(2), token, base) + m.group(3), doc)
-    doc = _ATTR_QUOTED.sub(attr_q, doc)
-    doc = _ATTR_UNQUOTED.sub(attr_u, doc)
-    doc = _SRCSET.sub(
-        lambda m: f"{m.group(1)}{m.group(2)}{html.escape(_rewrite_srcset(m.group(3), token, base), quote=True)}{m.group(2)}",
-        doc,
-    )
-    doc = _STYLE_ATTR.sub(
-        lambda m: f"{m.group(1)}{m.group(2)}{rewrite_css(m.group(3), token, base)}{m.group(2)}", doc
-    )
-    doc = _META_REFRESH.sub(lambda m: m.group(1) + proxify(token, html.unescape(m.group(2).strip()), base), doc)
+    def rewrite_markup(part: str) -> str:
+        part = _META_CSP.sub("", part)
+        part = _INTEGRITY.sub("", part)
+        part = _STYLE_BLOCK.sub(lambda m: m.group(1) + rewrite_css(m.group(2), token, base) + m.group(3), part)
+        part = _ATTR_QUOTED.sub(attr_q, part)
+        part = _ATTR_UNQUOTED.sub(attr_u, part)
+        part = _SRCSET.sub(
+            lambda m: f"{m.group(1)}{m.group(2)}{html.escape(_rewrite_srcset(m.group(3), token, base), quote=True)}{m.group(2)}",
+            part,
+        )
+        part = _STYLE_ATTR.sub(
+            lambda m: f"{m.group(1)}{m.group(2)}{rewrite_css(m.group(3), token, base)}{m.group(2)}", part
+        )
+        part = _META_REFRESH.sub(lambda m: m.group(1) + proxify(token, html.unescape(m.group(2).strip()), base), part)
+        return part
+
+    # Only rewrite HTML markup. Inline JavaScript is left byte-for-byte intact (code such as
+    # `const icon = x` must not be mistaken for an attribute); URLs that scripts build at
+    # runtime are handled by the injected shim instead.
+    pieces = _SCRIPT_SPLIT.split(doc)
+    out = []
+    for i, piece in enumerate(pieces):
+        kind = i % 4          # 0 = markup, 1 = <script ...> tag, 2 = script body, 3 = </script>
+        out.append(piece if kind in (2, 3) else rewrite_markup(piece))
+    doc = "".join(out)
 
     inject = '<meta name="referrer" content="unsafe-url"><script src="/vpn/shim.js"></script>'
     if _HEAD_OPEN.search(doc):
