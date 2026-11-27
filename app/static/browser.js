@@ -24,14 +24,15 @@
   const loadBar = $('loadBar');
 
   const QUICK_LINKS = [
-    { label: 'DuckDuckGo', url: 'https://duckduckgo.com/html/', icon: 'search' },
+    { label: 'Bing', url: 'https://www.bing.com/', icon: 'search' },
     { label: 'Wikipedia', url: 'https://en.wikipedia.org/', icon: 'book-open' },
     { label: 'YouTube', url: 'https://www.youtube.com/', icon: 'youtube' },
     { label: 'Reddit', url: 'https://old.reddit.com/', icon: 'message-square' },
     { label: 'Hacker News', url: 'https://news.ycombinator.com/', icon: 'newspaper' },
     { label: 'What is my IP', url: 'https://ipwho.is/', icon: 'map-pin' },
   ];
-  const SEARCH_URL = 'https://duckduckgo.com/html/?q=';
+  // Google and DuckDuckGo show robot checks to server IPs; Bing serves results normally.
+  const SEARCH_URL = 'https://www.bing.com/search?q=';
 
   let token = null;
   let prefix = null;

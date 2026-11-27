@@ -402,16 +402,74 @@ def _detect_charset(upstream: httpx.Response, raw: bytes) -> str:
     return "utf-8"
 
 
-def _error_page(title: str, message: str, status: int = 502) -> Response:
+def _error_page(title: str, message: str, status: int = 502,
+                action_url: Optional[str] = None, action_label: Optional[str] = None) -> Response:
+    action = ""
+    if action_url:
+        action = (f'<a class="b" href="{html.escape(action_url, quote=True)}">'
+                  f'{html.escape(action_label or "Continue")}</a>')
     body = f"""<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0b0f19;color:#94a3b8;
 display:flex;align-items:center;justify-content:center;min-height:90vh;margin:0;padding:16px;text-align:center}}
-h2{{color:#f1f5f9;font-size:18px;margin:0 0 8px}}p{{font-size:14px;max-width:420px;line-height:1.5}}
-.i{{font-size:34px;margin-bottom:12px}}</style></head>
-<body><div><div class="i">&#128737;</div><h2>{html.escape(title)}</h2><p>{html.escape(message)}</p></div></body></html>"""
-    return Response(body, status_code=status, media_type="text/html",
-                    headers={"Content-Security-Policy": SANDBOX_CSP})
+h2{{color:#f1f5f9;font-size:18px;margin:0 0 8px}}p{{font-size:14px;max-width:420px;line-height:1.5;margin:0 auto}}
+.i{{font-size:34px;margin-bottom:12px}}
+.b{{display:inline-block;margin-top:18px;padding:10px 18px;border-radius:10px;background:#059669;color:#fff;
+text-decoration:none;font-size:14px;font-weight:600}}</style></head>
+<body><div><div class="i">&#128737;</div><h2>{html.escape(title)}</h2><p>{html.escape(message)}</p>{action}</div></body></html>"""
+    # 200 so the page always renders inside the browser frame
+    return Response(body, status_code=200 if status < 500 or action_url else status, media_type="text/html",
+                    headers={"Content-Security-Policy": SANDBOX_CSP, "X-Proxy-Status": str(status)})
+
+
+def _blank_error_page(target: str, status: int) -> Response:
+    host = urllib.parse.urlsplit(target).hostname
+    return _error_page(
+        "Website refused the connection",
+        f"{host} returned error {status} with no page to show. Some sites block traffic from "
+        f"shared server IPs. Try again later or try a different site.",
+        status,
+    )
+
+
+# Search engines that refuse shared/data-center IPs. Searches that hit their
+# bot walls are offered on Bing, which serves results to server IPs.
+FALLBACK_SEARCH = "https://www.bing.com/search?q="
+
+
+def _query_from(url: str) -> Optional[str]:
+    qs = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    for key in ("q", "p", "query", "text"):
+        if qs.get(key):
+            return qs[key][0]
+    if qs.get("continue"):            # google.com/sorry/index?continue=<original search URL>
+        return _query_from(qs["continue"][0])
+    return None
+
+
+def _search_block(target: str, upstream: httpx.Response, text: str = "") -> Optional[str]:
+    """Return an engine name if this response is a search engine's bot wall."""
+    host = (urllib.parse.urlsplit(target).hostname or "").lower()
+    path = urllib.parse.urlsplit(target).path
+    location = upstream.headers.get("location", "")
+    if ".google." in f".{host}" and (path.startswith("/sorry/") or "/sorry/" in location):
+        return "Google"
+    if host.endswith("duckduckgo.com") and ("bots use DuckDuckGo" in text or "anomaly-modal" in text):
+        return "DuckDuckGo"
+    return None
+
+
+def _search_block_page(token: str, engine: str, target: str) -> Response:
+    query = _query_from(target)
+    url = f"{PREFIX}{token}/{FALLBACK_SEARCH}{urllib.parse.quote_plus(query)}" if query else         f"{PREFIX}{token}/https://www.bing.com/"
+    return _error_page(
+        f"{engine} blocked this search",
+        f"{engine} shows a robot check to shared server IPs like this one, and that check can't be "
+        f"completed through the Secure Browser. Bing works normally here.",
+        429,
+        url,
+        f'Search "{query}" on Bing' if query else "Open Bing",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -539,6 +597,12 @@ async def proxy(token: str, rest: str, request: Request):
         logger.info(f"Upstream error for {target}: {e!r}")
         return _error_page("Could not reach website", f"{urllib.parse.urlsplit(target).hostname} could not be reached.", 502)
 
+    is_navigation = request.headers.get("sec-fetch-dest", "document") in ("document", "iframe", "frame")
+
+    if is_navigation and _search_block(target, upstream):
+        await upstream.aclose()
+        return _search_block_page(token, _search_block(target, upstream), target)
+
     ctype = upstream.headers.get("content-type", "").lower()
     length = int(upstream.headers.get("content-length") or 0)
     rewritable = (
@@ -555,6 +619,12 @@ async def proxy(token: str, rest: str, request: Request):
             await upstream.aclose()
         text = raw.decode(_detect_charset(upstream, raw), errors="replace")
         final_url = str(upstream.url)
+        if is_navigation and "text/css" not in ctype:
+            if upstream.status_code >= 400 and not text.strip():
+                return _blank_error_page(target, upstream.status_code)
+            engine = _search_block(final_url, upstream, text)
+            if engine:
+                return _search_block_page(token, engine, final_url)
         if "text/css" in ctype:
             text = rewrite_css(text, token, final_url)
             media = "text/css; charset=utf-8"
@@ -565,6 +635,15 @@ async def proxy(token: str, rest: str, request: Request):
         headers.pop("content-type", None)
         headers.pop("Content-Type", None)
         return Response(text.encode("utf-8"), status_code=upstream.status_code, media_type=media, headers=headers)
+
+    # A website error with no page to show would leave a blank screen - explain it instead.
+    if is_navigation and upstream.status_code >= 400 and "html" not in ctype and length < 4096:
+        raw = await upstream.aread()
+        await upstream.aclose()
+        if not raw.strip():
+            return _blank_error_page(target, upstream.status_code)
+        return Response(raw, status_code=upstream.status_code,
+                        headers=_response_headers(upstream, token, str(upstream.url), passthrough=False))
 
     # Everything else (images, JS, video, downloads) is streamed as-is, preserving Range support.
     headers = _response_headers(upstream, token, str(upstream.url), passthrough=True)

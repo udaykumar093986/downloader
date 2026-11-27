@@ -73,7 +73,11 @@
         <i id="addressLock" data-lucide="lock" class="w-3.5 h-3.5 text-emerald-400 absolute left-3 pointer-events-none"></i>
         <input id="addressInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
           placeholder="Search or enter a website address"
-          class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-100 placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/20">
+          enterkeyhint="go"
+          class="w-full pl-9 pr-11 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-100 placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/20">
+        <button id="goBtn" type="submit" class="absolute right-1 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white transition-colors" title="Go">
+          <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
       </form>
 
       <button id="downloadBtn" class="tb-btn text-indigo-300" title="Download video/audio from this page" disabled><i data-lucide="download" class="w-4 h-4"></i></button>
