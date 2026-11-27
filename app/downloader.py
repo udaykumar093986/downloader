@@ -466,7 +466,7 @@ def list_downloaded_files() -> List[dict]:
         if item.is_file() and not item.name.endswith(".part") and not item.name.endswith(".ytdl"):
             stat = item.stat()
             ext = item.suffix.lower().lstrip(".")
-            file_type = "audio" if ext in ["mp3", "m4a", "wav", "flac", "ogg", "aac"] else "video"
+            file_type = "audio" if ext in ["mp3", "m4a", "wav", "flac", "ogg", "aac", "opus"] else "video"
             results.append({
                 "filename": item.name,
                 "size_bytes": stat.st_size,
@@ -517,7 +517,7 @@ def verify_files_status(filenames: List[str]) -> List[dict]:
         if target.exists() and target.is_file() and not target.name.endswith((".part", ".ytdl")):
             stat = target.stat()
             ext = target.suffix.lower().lstrip(".")
-            file_type = "audio" if ext in ["mp3", "m4a", "wav", "flac", "ogg", "aac"] else "video"
+            file_type = "audio" if ext in ["mp3", "m4a", "wav", "flac", "ogg", "aac", "opus"] else "video"
             results.append({
                 "filename": target.name,
                 "size_bytes": stat.st_size,

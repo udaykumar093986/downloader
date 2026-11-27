@@ -29,6 +29,7 @@ from app.downloader import (
     cleanup_old_downloads,
     verify_files_status,
 )
+from app import converter
 
 logger = logging.getLogger("downloader")
 BASE_DIR = Path(__file__).resolve().parent
@@ -67,6 +68,7 @@ async def lifespan(app: FastAPI):
             try:
                 await asyncio.sleep(300)
                 cleanup_old_downloads(max_age_seconds=1800)
+                converter.cleanup_uploads()
             except asyncio.CancelledError:
                 break
             except Exception as e:
@@ -92,6 +94,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# File converter (upload + FFmpeg conversion) routes
+app.include_router(converter.router)
 
 # Dedicated thread pool for heavy downloads and metadata extractions
 executor = ThreadPoolExecutor(max_workers=5)

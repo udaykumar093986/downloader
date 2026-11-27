@@ -95,6 +95,10 @@
       </div>
 
       <div class="flex items-center gap-1.5 sm:gap-3">
+        <a href="#converterSection" class="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs font-medium rounded-lg bg-violet-600/15 hover:bg-violet-600/25 text-violet-300 hover:text-white transition-all border border-violet-500/30 shadow-sm" title="File Converter - MP4 to MP3 and more">
+          <i data-lucide="repeat" class="w-4 h-4 text-violet-400"></i>
+          <span class="hidden sm:inline">Converter</span>
+        </a>
         <button id="openMobileModalBtn" class="hidden sm:flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 hover:text-white transition-all border border-indigo-500/30 shadow-sm" title="Use on Phone">
           <i data-lucide="smartphone" class="w-4 h-4 text-indigo-400"></i>
           <span>Use on Phone</span>
@@ -424,6 +428,130 @@
       </div>
     </div>
 
+    <!-- File Converter -->
+    <section id="converterSection" class="scroll-mt-20 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-2xl backdrop-blur-xl space-y-5">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-violet-600 to-fuchsia-500 flex items-center justify-center shrink-0 shadow-lg shadow-violet-500/20">
+            <i data-lucide="repeat" class="w-4 h-4 text-white"></i>
+          </div>
+          <div>
+            <h2 class="font-bold text-sm sm:text-base text-white">File Converter</h2>
+            <p class="text-[11px] sm:text-xs text-slate-400">MP4 to MP3, video to GIF, WAV to MP3 and more</p>
+          </div>
+        </div>
+        <span id="convLimitNote" class="text-[10px] sm:text-[11px] text-slate-500 text-right shrink-0">Max 300 MB</span>
+      </div>
+
+      <!-- Drop zone -->
+      <label id="convDropZone" for="convFileInput" class="flex flex-col items-center justify-center gap-2 px-4 py-8 sm:py-10 rounded-xl border-2 border-dashed border-slate-700 hover:border-violet-500/60 bg-slate-950/50 cursor-pointer transition-colors text-center">
+        <i data-lucide="upload-cloud" class="w-8 h-8 text-violet-400"></i>
+        <span class="text-sm font-semibold text-slate-200">Choose an audio or video file</span>
+        <span class="text-[11px] text-slate-500">or drag and drop it here &middot; MP4, MKV, MOV, WEBM, AVI, MP3, WAV, M4A, FLAC, OGG&hellip;</span>
+        <input id="convFileInput" type="file" accept="audio/*,video/*,.mkv,.flv,.wmv,.ts,.3gp,.opus,.flac" class="hidden">
+      </label>
+
+      <!-- Selected file -->
+      <div id="convFileCard" class="hidden rounded-xl bg-slate-950/60 border border-slate-800 p-3 sm:p-4 space-y-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-lg bg-slate-800/80 flex items-center justify-center shrink-0">
+            <span id="convFileIcon" class="flex"><i data-lucide="file-video" class="w-4 h-4 text-violet-400"></i></span>
+          </div>
+          <div class="min-w-0 flex-1">
+            <p id="convFileName" class="font-semibold text-xs sm:text-sm text-slate-200 truncate">file.mp4</p>
+            <p id="convFileMeta" class="text-[11px] text-slate-500 font-mono truncate">--</p>
+          </div>
+          <button id="convClearBtn" type="button" class="p-2 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors shrink-0" title="Choose a different file">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div id="convUploadRow" class="space-y-1.5">
+          <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div id="convUploadBar" class="h-full bg-gradient-to-r from-violet-500 to-fuchsia-400 rounded-full transition-all duration-200 w-0"></div>
+          </div>
+          <p id="convUploadText" class="text-[11px] text-slate-400">Uploading&hellip;</p>
+        </div>
+      </div>
+
+      <!-- Output options -->
+      <div id="convOptions" class="hidden space-y-4">
+        <div>
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Convert to audio</p>
+          <div id="convAudioTargets" class="grid grid-cols-3 sm:grid-cols-6 gap-2"></div>
+        </div>
+        <div id="convVideoGroup">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Convert to video</p>
+          <div id="convVideoTargets" class="grid grid-cols-3 sm:grid-cols-6 gap-2"></div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label id="convBitrateWrap" class="block">
+            <span class="text-[11px] text-slate-400 block mb-1">Audio quality</span>
+            <select id="convBitrate" class="w-full px-3 py-2.5 sm:py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm sm:text-xs text-slate-200 focus:outline-none focus:border-violet-500/60">
+              <option value="320">320 kbps (best)</option>
+              <option value="256">256 kbps</option>
+              <option value="192" selected>192 kbps (standard)</option>
+              <option value="128">128 kbps (smaller)</option>
+              <option value="96">96 kbps (smallest)</option>
+            </select>
+          </label>
+          <label id="convResolutionWrap" class="block">
+            <span class="text-[11px] text-slate-400 block mb-1">Video resolution</span>
+            <select id="convResolution" class="w-full px-3 py-2.5 sm:py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm sm:text-xs text-slate-200 focus:outline-none focus:border-violet-500/60">
+              <option value="original" selected>Keep original</option>
+              <option value="2160">4K (2160p)</option>
+              <option value="1440">1440p</option>
+              <option value="1080">1080p</option>
+              <option value="720">720p</option>
+              <option value="480">480p</option>
+              <option value="360">360p</option>
+              <option value="240">240p</option>
+            </select>
+          </label>
+        </div>
+        <p id="convHint" class="text-[11px] text-slate-500 leading-relaxed"></p>
+
+        <button id="convStartBtn" type="button" disabled class="w-full py-3.5 sm:py-3 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-violet-600/20 transition-all active:scale-[.99]">
+          <i data-lucide="repeat" class="w-4 h-4"></i>
+          <span id="convStartText">Select an output format</span>
+        </button>
+      </div>
+
+      <!-- Conversion progress -->
+      <div id="convProgress" class="hidden space-y-3 border-t border-slate-800 pt-4">
+        <div class="flex items-center justify-between text-xs font-medium gap-2">
+          <span id="convStatusText" class="text-violet-300 font-semibold truncate">Converting&hellip;</span>
+          <span id="convStats" class="text-slate-400 font-mono text-[11px] shrink-0">--</span>
+        </div>
+        <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
+          <div id="convBar" class="h-full bg-gradient-to-r from-violet-500 via-fuchsia-400 to-pink-400 rounded-full transition-all duration-300 w-0"></div>
+        </div>
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span id="convPosition">--</span>
+          <span id="convPercent" class="font-mono font-bold text-white">0%</span>
+        </div>
+        <div id="convDone" class="hidden p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-400 shrink-0"></i>
+            <div class="min-w-0 flex-1">
+              <p class="font-semibold text-xs sm:text-sm text-white">Conversion complete!</p>
+              <p id="convDoneName" class="text-[11px] text-emerald-300/80 font-mono truncate">file.mp3</p>
+            </div>
+          </div>
+          <a id="convSaveBtn" href="#" download class="w-full sm:w-auto px-5 py-3 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/30 shrink-0">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Save to Device</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Converter error -->
+      <div id="convError" class="hidden p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs flex items-start gap-2">
+        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+        <span id="convErrorText">Something went wrong.</span>
+      </div>
+    </section>
+
     <!-- History Drawer / Section -->
     <section id="historySection" class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-xl backdrop-blur-xl space-y-4">
       <div class="flex items-center justify-between border-b border-slate-800/80 pb-3">
@@ -632,5 +760,6 @@
   </footer>
 
   <script src="/static/app.js"></script>
+  <script src="/static/converter.js"></script>
 </body>
 </html>

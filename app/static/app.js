@@ -965,6 +965,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Let other modules (the file converter) add results to this user's history
+  window.omniHistory = { save: saveToClientHistory, reload: loadHistory };
+
   // Initial history load
   loadHistory();
 });

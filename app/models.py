@@ -37,7 +37,7 @@ class DownloadRequest(BaseModel):
 
 class DownloadProgress(BaseModel):
     task_id: str
-    status: str                 # "queued", "downloading", "processing", "completed", "failed"
+    status: str                 # "queued", "downloading", "processing", "converting", "completed", "failed"
     percent: float = 0.0
     speed_str: Optional[str] = None
     eta_str: Optional[str] = None

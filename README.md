@@ -15,6 +15,7 @@ Powered by **FastAPI**, **yt-dlp**, and **FFmpeg**.
 - **Rich Media Preview**: Instant metadata extraction showing video title, thumbnail, creator, duration, and platform badge.
 - **Real-Time Progress Tracking**: Live progress bar with download percentage, download speed (MB/s), estimated time remaining (ETA), and FFmpeg conversion status via Server-Sent Events (SSE).
 - **Download Management & History**: View all completed downloads, download directly through browser, open the local downloads folder with one click, or delete downloaded files.
+- **File Converter**: Upload an audio or video file and convert it with FFmpeg - MP4 to MP3, WAV to MP3, MKV to MP4, video to GIF and more. Audio: MP3, M4A, WAV, FLAC, OGG, OPUS (with bitrate choice). Video: MP4, WEBM, MKV, MOV, AVI, GIF (with resolution choice). Compatible videos are repackaged instantly without re-encoding. Upload limit defaults to 300 MB (`CONVERT_MAX_MB` env var).
 - **One-Click Startup**: Double-click `start.bat` to launch and open in browser.
 
 ---
@@ -88,9 +89,11 @@ downloader/
 │   ├── main.py          # FastAPI web server, REST API, SSE stream
 │   ├── downloader.py    # yt-dlp extraction & download engine
 │   ├── models.py        # Pydantic schemas
+│   ├── converter.py     # FFmpeg file converter (upload, probe, convert)
 │   └── static/          # Web UI assets
 │       ├── index.html   # Main dashboard
 │       ├── app.js       # Dynamic frontend logic & SSE stream client
+│       ├── converter.js # File converter UI
 │       └── style.css    # Custom styles & glassmorphic accents
 ├── downloads/           # Saved media files directory
 ├── requirements.txt     # Python dependencies
@@ -110,3 +113,6 @@ downloader/
 - `GET /api/history` - List all downloaded files
 - `DELETE /api/history/{filename}` - Delete a file from disk
 - `POST /api/open-folder` - Open the downloads directory in Windows File Explorer
+- `GET /api/convert/formats` - List converter output formats and the upload limit
+- `POST /api/convert/upload?filename=...` - Upload a file (raw body) and get its duration/streams
+- `POST /api/convert` - Start a conversion; progress uses `/api/progress/{task_id}/events`

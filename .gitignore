@@ -7,3 +7,4 @@ downloads/
 *.log
 .DS_Store
 Thumbs.db
+uploads/
