@@ -193,10 +193,35 @@ def cookies_status() -> dict:
     return {"youtube_cookies": bool(get_cookie_file())}
 
 
-def get_ydl_base_opts(proxy: Optional[str] = None) -> dict:
+class _YdlLogger:
+    """Send yt-dlp warnings/errors to the server log (visible in Render's Logs tab)."""
+
+    def debug(self, msg):
+        pass
+
+    def info(self, msg):
+        pass
+
+    def warning(self, msg):
+        if 'Overwriting params from "color"' in msg:   # harmless, caused by no_color
+            return
+        logger.warning(f"yt-dlp: {msg}")
+
+    def error(self, msg):
+        logger.error(f"yt-dlp: {msg}")
+
+
+DEFAULT_YT_CLIENTS = ["android", "ios", "web_creator", "mweb"]
+
+
+def get_ydl_base_opts(proxy: Optional[str] = None, use_cookies: bool = True) -> dict:
     opts = {
         "quiet": True,
-        "no_warnings": True,
+        "no_warnings": False,
+        "logger": _YdlLogger(),
+        # YouTube's web/TV players need a JavaScript runtime to solve their challenges
+        # (Deno is installed in the Docker image; Node is used if present locally).
+        "js_runtimes": {"deno": {}, "node": {}},
         "nocheckcertificate": True,
         "ignoreerrors": False,
         "logtostderr": False,
@@ -205,13 +230,13 @@ def get_ydl_base_opts(proxy: Optional[str] = None) -> dict:
         "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
         "extractor_args": {
             "youtube": {
-                "player_client": ["android", "ios", "web_creator", "mweb"]
+                "player_client": list(DEFAULT_YT_CLIENTS)
             }
         },
     }
     if CHROME_TARGET:
         opts["impersonate"] = CHROME_TARGET
-    cookie_file = get_cookie_file()
+    cookie_file = get_cookie_file() if use_cookies else None
     if cookie_file:
         opts["cookiefile"] = cookie_file
         # The android/ios clients can't use cookies (yt-dlp skips them), so let
@@ -222,6 +247,34 @@ def get_ydl_base_opts(proxy: Optional[str] = None) -> dict:
     return opts
 
 
+_COOKIE_RETRY_ERRORS = (
+    "No video formats found",
+    "Requested format is not available",
+    "page needs to be reloaded",
+    "confirm you",
+    "PO Token",
+)
+
+
+def _extract_with_fallback(url: str, opts: dict, download: bool):
+    """
+    Run yt-dlp with cookies; if YouTube still refuses (no formats, bot check...), retry
+    once without cookies using the original mobile clients. Returns (ydl, info).
+    """
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            return ydl, ydl.extract_info(url, download=download)
+    except Exception as e:
+        if "cookiefile" not in opts or not any(k in str(e) for k in _COOKIE_RETRY_ERRORS):
+            raise
+        logger.warning(f"YouTube failed with cookies ({str(e)[:160]}); retrying without cookies.")
+        fallback = dict(opts)
+        fallback.pop("cookiefile", None)
+        fallback["extractor_args"] = {"youtube": {"player_client": list(DEFAULT_YT_CLIENTS)}}
+        with yt_dlp.YoutubeDL(fallback) as ydl:
+            return ydl, ydl.extract_info(url, download=download)
+
+
 def get_video_info(url: str, proxy: Optional[str] = None) -> VideoInfoResponse:
     url = normalize_url(url)
     ydl_opts = get_ydl_base_opts(proxy)
@@ -230,13 +283,12 @@ def get_video_info(url: str, proxy: Optional[str] = None) -> VideoInfoResponse:
         "skip_download": True,
     })
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        try:
-            info = ydl.extract_info(url, download=False)
-        except Exception as e:
-            cleaned = clean_error_message(e)
-            logger.error(f"Error extracting info for {url}: {cleaned}")
-            raise ValueError(cleaned)
+    try:
+        _, info = _extract_with_fallback(url, ydl_opts, download=False)
+    except Exception as e:
+        cleaned = clean_error_message(e)
+        logger.error(f"Error extracting info for {url}: {cleaned}")
+        raise ValueError(cleaned)
 
     if not info:
         raise ValueError("No video information could be found.")
@@ -500,45 +552,44 @@ def execute_download(task_id: str, request: DownloadRequest):
                 })
 
     try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(request.url, download=True)
-            if info:
-                progress.title = info.get("title") or "Downloaded Media"
+        ydl, info = _extract_with_fallback(request.url, ydl_opts, download=True)
+        if info:
+            progress.title = info.get("title") or "Downloaded Media"
 
-            # Determine actual produced file
-            if final_filepath and final_filepath.exists():
-                actual_file = final_filepath
+        # Determine actual produced file
+        if final_filepath and final_filepath.exists():
+            actual_file = final_filepath
+        else:
+            expected_fn = ydl.prepare_filename(info)
+            # Check with actual extension after postprocessing
+            if request.format_type == "audio":
+                ext = "m4a" if request.quality == "m4a" else "mp3"
+                candidate = Path(expected_fn).with_suffix(f".{ext}")
             else:
-                expected_fn = ydl.prepare_filename(info)
-                # Check with actual extension after postprocessing
-                if request.format_type == "audio":
-                    ext = "m4a" if request.quality == "m4a" else "mp3"
-                    candidate = Path(expected_fn).with_suffix(f".{ext}")
-                else:
-                    candidate = Path(expected_fn).with_suffix(".mp4")
+                candidate = Path(expected_fn).with_suffix(".mp4")
 
-                if candidate.exists():
-                    actual_file = candidate
-                elif Path(expected_fn).exists():
-                    actual_file = Path(expected_fn)
-                else:
-                    # Search recent files in downloads folder
-                    candidates = sorted(
-                        DOWNLOADS_DIR.glob(f"*{info.get('id', '')}*"),
-                        key=lambda p: p.stat().st_mtime,
-                        reverse=True,
-                    )
-                    actual_file = candidates[0] if candidates else None
-
-            if actual_file and actual_file.exists():
-                safe_name = actual_file.name
-                progress.filename = safe_name
-                progress.download_url = f"/api/files/{safe_name}"
-                progress.percent = 100.0
-                progress.status = "completed"
+            if candidate.exists():
+                actual_file = candidate
+            elif Path(expected_fn).exists():
+                actual_file = Path(expected_fn)
             else:
-                progress.status = "completed"
-                progress.percent = 100.0
+                # Search recent files in downloads folder
+                candidates = sorted(
+                    DOWNLOADS_DIR.glob(f"*{info.get('id', '')}*"),
+                    key=lambda p: p.stat().st_mtime,
+                    reverse=True,
+                )
+                actual_file = candidates[0] if candidates else None
+
+        if actual_file and actual_file.exists():
+            safe_name = actual_file.name
+            progress.filename = safe_name
+            progress.download_url = f"/api/files/{safe_name}"
+            progress.percent = 100.0
+            progress.status = "completed"
+        else:
+            progress.status = "completed"
+            progress.percent = 100.0
 
     except Exception as e:
         cleaned = clean_error_message(e)

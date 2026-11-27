@@ -6,6 +6,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
+# Deno: JavaScript runtime yt-dlp needs to solve YouTube's player challenges
+COPY --from=denoland/deno:bin-2.9.7 /deno /usr/local/bin/deno
+
 WORKDIR /app
 
 # Install Python requirements
