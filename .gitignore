@@ -8,3 +8,5 @@ downloads/
 .DS_Store
 Thumbs.db
 uploads/
+.cookies/
+youtube_cookies.txt

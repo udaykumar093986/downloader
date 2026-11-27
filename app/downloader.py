@@ -4,6 +4,7 @@ import math
 import time
 import uuid
 import logging
+import threading
 from typing import Dict, Any, Optional, List
 from pathlib import Path
 import yt_dlp
@@ -86,6 +87,18 @@ def clean_error_message(err: Any) -> str:
             "Solution: 1) Open your live Cloud link (https://omnidownloader-x2mk.onrender.com) which has zero ISP blocks, "
             "or 2) Turn on a VPN (e.g. Cloudflare 1.1.1.1 WARP, ProtonVPN) or configure a proxy in Proxy Settings."
         )
+    if "confirm you" in text and "not a bot" in text:
+        if get_cookie_file():
+            return (
+                "YouTube is asking this server to prove it isn't a bot, even with the saved YouTube cookies. "
+                "The cookies have probably expired: export fresh youtube_cookies.txt and update it on the server. "
+                "Trying again in a minute sometimes works too."
+            )
+        return (
+            "YouTube is temporarily blocking this server (\"Sign in to confirm you're not a bot\"). "
+            "This happens to downloaders hosted on cloud servers. Try again in a minute, run the app on your own PC, "
+            "or add YouTube cookies on the server (see README)."
+        )
     if "10060" in text or "timed out" in text.lower():
         return (
             "Connection timed out. The remote server or ISP did not respond in time. "
@@ -109,6 +122,77 @@ def clean_error_message(err: Any) -> str:
     return text.strip()
 
 
+# ---------------------------------------------------------------------------
+# YouTube cookies
+# ---------------------------------------------------------------------------
+# YouTube shows "Sign in to confirm you're not a bot" to cloud/data-center IPs.
+# Passing cookies from a signed-in (spare) account avoids most of these checks.
+# Cookies are read from the first source that exists:
+#   1. YTDLP_COOKIES_FILE env var (path to a Netscape cookies.txt)
+#   2. /etc/secrets/youtube_cookies.txt   (Render "Secret File" named youtube_cookies.txt)
+#   3. youtube_cookies.txt in the project folder (for running locally)
+#   4. YTDLP_COOKIES env var containing the cookies.txt text itself
+# The source is copied to a private writable file because yt-dlp rewrites the
+# cookie file as YouTube rotates cookies (Render's /etc/secrets is read-only).
+COOKIE_SOURCES = [
+    os.environ.get("YTDLP_COOKIES_FILE", ""),
+    "/etc/secrets/youtube_cookies.txt",
+    str(BASE_DIR / "youtube_cookies.txt"),
+]
+COOKIE_WORK_FILE = BASE_DIR / ".cookies" / "youtube_cookies.txt"
+_cookie_lock = threading.Lock()
+_cookie_state: Dict[str, Any] = {"ready": False, "path": None, "source": None}
+
+
+def _load_cookie_text() -> tuple[Optional[str], Optional[str]]:
+    for src in COOKIE_SOURCES:
+        if src and Path(src).is_file():
+            try:
+                return Path(src).read_text(encoding="utf-8", errors="replace"), src
+            except OSError as e:
+                logger.warning(f"Could not read cookie file {src}: {e}")
+    env_text = os.environ.get("YTDLP_COOKIES", "").strip()
+    if env_text:
+        return env_text.replace("\\n", "\n") + "\n", "YTDLP_COOKIES env var"
+    return None, None
+
+
+def get_cookie_file() -> Optional[str]:
+    """Path of the writable cookies.txt to hand to yt-dlp, or None if no cookies are configured."""
+    with _cookie_lock:
+        if _cookie_state["ready"]:
+            return _cookie_state["path"]
+        _cookie_state["ready"] = True
+        text, source = _load_cookie_text()
+        if not text:
+            logger.info("No YouTube cookies configured.")
+            return None
+        if "youtube.com" not in text:
+            logger.warning(f"Cookie file from {source} has no youtube.com cookies; ignoring it.")
+            return None
+        if not text.lstrip().startswith(("# Netscape HTTP Cookie File", "# HTTP Cookie File")):
+            # yt-dlp requires the Netscape header line
+            text = "# Netscape HTTP Cookie File\n" + text
+        try:
+            COOKIE_WORK_FILE.parent.mkdir(exist_ok=True)
+            COOKIE_WORK_FILE.write_text(text, encoding="utf-8")
+            try:
+                os.chmod(COOKIE_WORK_FILE, 0o600)
+            except OSError:
+                pass
+        except OSError as e:
+            logger.error(f"Could not prepare cookie file: {e}")
+            return None
+        _cookie_state["path"] = str(COOKIE_WORK_FILE)
+        _cookie_state["source"] = source
+        logger.info(f"Using YouTube cookies from {source}.")
+        return _cookie_state["path"]
+
+
+def cookies_status() -> dict:
+    return {"youtube_cookies": bool(get_cookie_file())}
+
+
 def get_ydl_base_opts(proxy: Optional[str] = None) -> dict:
     opts = {
         "quiet": True,
@@ -127,6 +211,12 @@ def get_ydl_base_opts(proxy: Optional[str] = None) -> dict:
     }
     if CHROME_TARGET:
         opts["impersonate"] = CHROME_TARGET
+    cookie_file = get_cookie_file()
+    if cookie_file:
+        opts["cookiefile"] = cookie_file
+        # The android/ios clients can't use cookies (yt-dlp skips them), so let
+        # yt-dlp choose its default clients for signed-in sessions instead.
+        opts.pop("extractor_args", None)
     if proxy and proxy.strip():
         opts["proxy"] = proxy.strip()
     return opts

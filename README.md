@@ -50,6 +50,28 @@ The web interface will automatically open in your browser at:
 
 ---
 
+### Fix YouTube "Sign in to confirm you're not a bot" on Render
+
+YouTube shows this check to cloud-server IPs (like Render's), so some YouTube links fail on the hosted site even though they work on your PC. Giving the server cookies from a signed-in YouTube account avoids most of these checks.
+
+> Use a **spare Google account**, not your main one. YouTube may flag accounts used this way, and anyone with the cookies file can act as that account.
+
+1. Open a **private/incognito** browser window and sign in to YouTube with the spare account.
+2. In the same tab, go to `https://www.youtube.com/robots.txt`.
+3. Export the `youtube.com` cookies in **Netscape cookies.txt** format with an extension such as *Get cookies.txt LOCALLY* (Chrome) or *cookies.txt* (Firefox).
+4. Close the private window right away (so YouTube doesn't rotate the exported cookies).
+5. In the Render dashboard open your service, then **Environment → Secret Files → Add Secret File**:
+   - Filename: `youtube_cookies.txt`
+   - Contents: paste the whole exported file
+6. Save. Render redeploys automatically.
+7. Check `https://<your-app>.onrender.com/api/health`: it should show `"youtube_cookies": true`.
+
+Cookies expire after a few weeks or months. When YouTube errors come back (the app then says the cookies have probably expired), repeat the steps and replace the secret file.
+
+Other ways to supply cookies: set `YTDLP_COOKIES_FILE` to a cookies.txt path, put `youtube_cookies.txt` in the project folder when running locally, or paste the file's text into a `YTDLP_COOKIES` environment variable. Cookie files are git-ignored.
+
+---
+
 ## Deploy to Cloud for 24/7 Access (Any Device, Anywhere)
 
 Because this app uses Python and FFmpeg on the backend, it cannot run on static-only hosting like GitHub Pages. Instead, you can host your repository on GitHub and deploy it for free using:

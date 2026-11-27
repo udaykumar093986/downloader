@@ -28,6 +28,7 @@ from app.downloader import (
     delete_downloaded_file,
     cleanup_old_downloads,
     verify_files_status,
+    cookies_status,
 )
 from app import converter
 
@@ -104,7 +105,8 @@ executor = ThreadPoolExecutor(max_workers=5)
 
 @app.get("/api/health")
 async def health_check():
-    return {"status": "ok", "downloads_count": len(list_downloaded_files())}
+    # Reports only whether YouTube cookies are loaded, never their contents
+    return {"status": "ok", "downloads_count": len(list_downloaded_files()), **cookies_status()}
 
 
 @app.get("/api/network-info")
